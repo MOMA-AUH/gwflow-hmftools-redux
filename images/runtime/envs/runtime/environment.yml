@@ -5,5 +5,8 @@ channels:
   - nodefaults
 dependencies:
   - python=3.12
-  - openjdk=21
+  - openjdk=17
   - samtools=1.25
+  - hmftools-redux=2.0.7=hdfd78af_1
+  # The bundled MSI script calls gridExtra::grid.arrange.
+  - r-gridextra

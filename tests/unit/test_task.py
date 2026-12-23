@@ -75,8 +75,8 @@ class ReduxTests(unittest.TestCase):
         self.assertEqual(budget["memory"], "8g")
         args = shlex.split(target.spec)
         self.assertLess(args.index("python"), args.index("&&"))
-        self.assertEqual(args[args.index("java"):], [
-            "java", "-Xmx6553m", "-jar", "/opt/redux.jar", "-sample", "A.01-x_2",
+        self.assertEqual(args[args.index("redux"):], [
+            "redux", "-Xmx6553m", "-sample", "A.01-x_2",
             "-input_bam", "input.cram", "-ref_genome", "reference.fa", "-ref_genome_version", "38",
             "-bamtool", "/opt/conda/envs/runtime/bin/samtools", "-sequencing_type", "ILLUMINA",
             "-form_consensus", "-bqr_disable", "-skip_unmapping", "-threads", "2", "-output_dir", "./",

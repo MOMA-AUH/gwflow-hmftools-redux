@@ -31,7 +31,7 @@ def _command(name, cores, heap_mib):
     checks = files(__package__).joinpath("preflight.py").read_text()
     preflight = shlex.join([*run, "python", "-Ic", checks, name])
     process = shlex.join([
-        *run, "java", f"-Xmx{heap_mib}m", "-jar", "/opt/redux.jar",
+        *run, "redux", f"-Xmx{heap_mib}m",
         "-sample", name, "-input_bam", "input.cram",
         "-ref_genome", "reference.fa", "-ref_genome_version", "38",
         "-bamtool", f"{_PREFIX}/bin/samtools", "-sequencing_type", "ILLUMINA",
