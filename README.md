@@ -84,9 +84,15 @@ Only the synthetic integration test checks the output contents.
 ## Test a checkout
 
 Use x86-64 Linux, Python 3.12, native Apptainer, and Conda with conda-build.
-The [image definition](images/runtime/Apptainer.def) verifies the upstream
-JAR by SHA-256. The [Linux lock](images/runtime/envs/runtime/conda-linux-64.lock)
-pins OpenJDK 21, Samtools 1.25, Python, and their dependencies.
+The [Linux lock](images/runtime/envs/runtime/conda-linux-64.lock) pins
+`bioconda::hmftools-redux=2.0.7=hdfd78af_1`, OpenJDK 17.0.18, Samtools 1.25,
+Python, and their dependencies by SHA-256. The Task uses the Bioconda
+`redux` launcher to pass the heap limit to Java.
+
+The [image test](images/runtime/Apptainer.def) checks the REDUX version
+and loads the R libraries used by the bundled plotting scripts. The
+[environment](images/runtime/envs/runtime/environment.yml) adds `r-gridextra`
+explicitly for the MSI script. The Task leaves plotting disabled.
 
 Until the shared package is published, build it from the pinned source in
 a temporary local channel. From the repository root, run the following
