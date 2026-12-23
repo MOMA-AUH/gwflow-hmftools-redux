@@ -1,109 +1,116 @@
 # gwflow-hmftools-redux
 
-This repository will provide a gwflow Task for HMFtools REDUX. The starter
-currently tests packaging and CI with the line counting example below.
-
-## Starter example
-
-The example Task counts lines in a UTF-8 text file. `TextInput` holds the input path.
-`CountParameters.minimum_length` sets the minimum character count after removing
-the line ending. Zero includes blank lines. The Task retains `count.txt` as
-`outputs["count"]`. The caller owns file discovery, profiles, and resource limits.
+Run [HMFtools REDUX 2.0.7](https://github.com/hartwigmedical/hmftools/releases/tag/redux-v2.0.7)
+on one indexed Illumina CRAM. The Task marks duplicates, generates consensus
+reads, disables base quality recalibration, and skips unmapping. It runs
+without MSI analysis or plots.
 
 ## Install for a workflow
 
-Use the exact Conda command from a published release. The package supplies
-a digest-pinned public GHCR image. Set `GWFLOW_IMAGE_CACHE` to an absolute
-directory shared by the submission host and workers. A staged SIF passed
-as `image=` takes precedence. Development builds require that path.
+Use the Conda command in the release notes once published. This package
+requires Python 3.12, gwflow 1.1.0 or later in the 1.x series, and exactly
+`gwflow-genomics=0.1.0=py_0`. It re-exports the shared `CramSample` class.
 
-The [example](example/workflow.py) loads [profile.toml](example/profile.toml).
-From the example directory, run `gwflow run --dry-run --details` with your
-configured backend. After `gwflow run` and `gwflow wait`, the sample result
-in `results/summary/count.txt` should be `2`. For local execution, start
-`gwflow -b local workers -n 2 --max-memory 4g` in the same directory first,
-and pass `-b local` before each subcommand. Set `WORKFLOW_SIF` to the
-absolute path of your image when using a development build.
+Release builds select a digest-pinned Apptainer image. Set `GWFLOW_IMAGE_CACHE`
+to an absolute directory shared by the submission host and workers if needed.
+Development builds require an absolute local SIF path in `image=`.
+
+```python
+from gwflow import Workflow
+from gwflow_hmftools_redux import CramSample, ReduxReference, redux
+
+gwf = Workflow(defaults={"cores": 1, "memory": "1g", "walltime": "00:10:00"})
+sample = CramSample(sample_name="Case-01", cram="data/reads.cram", crai="indexes/reads.crai")
+reference = ReduxReference(
+    fasta="data/genome.fa",
+    fai="indexes/genome.fai",
+    sequence_dict="indexes/genome.dict",
+    genome_version=38,
+)
+analysis = gwf.task(
+    redux(
+        sample=sample,
+        reference=reference,
+        resources={"cores": 2, "memory": "8g", "walltime": "01:00:00"},
+        image="/shared/dev/redux.sif",
+    ),
+    key="example",
+)
+```
+
+The example budget illustrates the interface. Size jobs for your data and site.
+Pass `queue` and `account` in the same mapping for Slurm if needed. Other fields
+are rejected. REDUX uses the requested core count for `-threads`. Specify
+memory with binary units such as `8g` or `8192MiB` in whole MiB. The Java
+heap gets 80% rounded down to whole MiB, giving `-Xmx6553m` for 8 GiB.
+The remaining memory accommodates native allocations and Samtools.
+Preparation and completion use separate gwflow settings.
+
+## Input requirements
+
+Provide coordinate-sorted CRAM with **stored NM tags on mapped records**
+and its CRAI. Samtools can store the tags with `store_nm=1` during CRAM
+encoding. The Task does not scan records for them. Supply the matching
+GRCh38 FASTA, FAI, and sequence dictionary, including for a partial reference.
+
+Paths and named upstream outputs such as `mapping.outputs["cram"]` can
+be used directly. gwflow stages the five files as `input.cram`,
+`input.cram.crai`, `reference.fa`, `reference.fa.fai`, and `reference.dict`.
+The original files can have independent names and locations.
+
+Before launching Java, the job reads the dictionary and CRAM header. It
+rejects unprefixed human chromosome names such as `21` and `MT` in the
+dictionary. Each CRAM contig must exist in the dictionary by exact name,
+with matching length and matching M5 checksums when both supply them.
+Additional reference contigs are allowed. The caller is responsible for
+matching the actual FASTA and its companion files to the CRAM.
+
+At least one read group is required. Every read group's SM must equal the
+supplied sample name, including case. The shared sample class requires a
+full match against `[A-Za-z0-9][A-Za-z0-9._-]*`. REDUX checks the complete
+output filenames against a 255-byte limit during Workflow construction.
+
+## Retained outputs
+
+| Task handle | File for the example |
+| --- | --- |
+| `analysis.outputs["bam"]` | `Case-01.redux.bam` |
+| `analysis.outputs["bai"]` | `Case-01.redux.bam.bai` |
+| `analysis.outputs["duplicate_frequency"]` | `Case-01.redux.duplicate_freq.tsv` |
+
+Completion requires a successful command and all three regular files.
+Only the synthetic integration test checks the output contents.
 
 ## Test a checkout
 
-Use x86-64 Linux, Python 3.12, Conda, and native Apptainer. On HPC, run
-the fixture inside a compute allocation. Choose scratch space that allows
-unprivileged builds and is visible to the workers.
+Use x86-64 Linux, Python 3.12, native Apptainer, and Conda with conda-build.
+The [image definition](images/runtime/Apptainer.def) verifies the upstream
+JAR by SHA-256. The [Linux lock](images/runtime/envs/runtime/conda-linux-64.lock)
+pins OpenJDK 21, Samtools 1.25, Python, and their dependencies.
+
+Until the shared package is published, build it from the pinned source in
+a temporary local channel. From the repository root, run the following
+commands in a fresh shell with the build tools active.
 
 ```bash
-conda env create -f environment.yml
-conda activate gwflow-hmftools-redux-dev
 scratch=$(mktemp -d)
-(cd images/runtime && apptainer build --fakeroot "$scratch/runtime.sif" Apptainer.def)
+git clone https://github.com/MOMA-AUH/gwflow-genomics.git "$scratch/genomics"
+git -C "$scratch/genomics" checkout --detach be9ec31043b41d011f349e49ae1fc261c0c373dc
+export GWFLOW_LOCAL_CHANNEL="$scratch/shared"
+bash "$scratch/genomics/scripts/build-package.sh" "$GWFLOW_LOCAL_CHANNEL/noarch"
+conda index "$GWFLOW_LOCAL_CHANNEL"
+python scripts/runtime_image.py ci "$scratch/image"
 bash scripts/build-package.sh "$scratch/package"
 bash scripts/validate-package.sh "$scratch"/package/*.conda \
-  "$scratch/runtime.sif" "$scratch/test" 1.1.0
+  "$scratch/image/runtime.sif" "$scratch/test" 1.1.0
 ```
 
-For fast checks in the development environment, run
+The test generates a synthetic CRAM from [three read pairs](example/prepare.py),
+runs the [example Workflow](example/workflow.py), checks the indexed BAM
+and frequency table, cleans disposable work, and verifies reuse. Changing
+the core count triggers a new computation. The example uses `WORKFLOW_SIF`
+to supply the absolute image path for local builds.
+
+With gwflow and the pinned shared package installed, run the unit tests with
 `PYTHONPATH=src python -m unittest discover -s tests/unit -v`.
-CI also checks a fresh Conda installation, cleanup, reuse, and recomputation
-when a parameter changes. See [the release guide](docs/releasing.md).
-
-## Change the runtime
-
-All targets share one Apptainer image. The starter has one Conda environment
-in [envs/runtime](images/runtime/envs/runtime). Add another when tools need
-incompatible dependencies. Each directory under `images/runtime/envs/` maps
-to `/opt/conda/envs/<directory>` in the image. Use a lowercase letter followed
-by lowercase letters, digits, underscores, or hyphens.
-
-For example, to add a separate environment for jq, create
-`images/runtime/envs/json/environment.yml` with these contents.
-
-```yaml
-name: json
-channels:
-  - conda-forge
-  - nodefaults
-dependencies:
-  - jq
-```
-
-Generate the explicit SHA-256 lock on x86-64 Linux. Use a fresh prefix each
-time you edit an environment. Set `env` to the directory you changed.
-
-```bash
-env=images/runtime/envs/json
-scratch=$(mktemp -d)
-conda env create -p "$scratch/tools" -f "$env/environment.yml"
-conda list -p "$scratch/tools" --explicit --sha256 > "$env/conda-linux-64.lock"
-```
-
-Review and commit both files. The build copies the entire `envs/` directory
-into the public image and installs from the locks. Keep credentials, private
-channels, and unrelated files out of this directory.
-
-Use `micromamba run -p` in each target's tracked command. This activates the
-chosen environment for the command and its child processes, including any
-package activation scripts. The image sets no global default. For example, with
-`input.json` staged and `output.json` declared as an output, use
-
-```python
-target << "micromamba run -p /opt/conda/envs/json jq -S . input.json > output.json"
-```
-
-For a pipeline, run the whole shell under one activation so every stage
-uses the same environment. Enable `pipefail` to propagate failures.
-
-```python
-import shlex
-
-pipeline = "jq -c '.[]' input.json | jq -s . > output.json"
-target << shlex.join(["micromamba", "run", "-p", "/opt/conda/envs/json",
-                      "bash", "-euo", "pipefail", "-c", pipeline])
-```
-
-Add a probe such as `micromamba run -p /opt/conda/envs/json jq --version` to `%test` in
-[Apptainer.def](images/runtime/Apptainer.def). Update the sample probe and
-Task if you rename or remove `runtime`.
-
-Rebuild and [test the checkout](#test-a-checkout). CI verifies each embedded
-lock and the installed packages in its own prefix. Changing any environment
-changes the fingerprint of the shared image.
+See [the release guide](docs/releasing.md) for publication checks.
