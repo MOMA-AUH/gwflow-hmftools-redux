@@ -1,6 +1,8 @@
-from .inputs import TextInput
-from .parameters import CountParameters
-from .resources import Resources
-from .task import count_lines
+"""One REDUX Task per indexed CRAM."""
 
-__all__ = ["TextInput", "CountParameters", "Resources", "count_lines"]
+from gwflow_genomics import CramSample
+
+from .inputs import ReduxReference
+from .task import redux
+
+__all__ = ["CramSample", "ReduxReference", "redux"]

@@ -17,7 +17,14 @@ from gwf.backends.local import get_socket_path
 
 ROOT = Path(__file__).resolve().parents[2]
 GWFLOW = Path(sys.prefix, "bin", "gwflow")
-TASK = "summary__example"
+TASK = "redux__example"
+
+
+def container(work, image, *args):
+    return subprocess.check_output([
+        "apptainer", "exec", "--cleanenv", "--bind", f"{work}:/fixture", "--pwd", "/fixture",
+        str(image), "micromamba", "run", "-p", "/opt/conda/envs/runtime", *args,
+    ], text=True)
 
 
 def gwflow(*args):
@@ -30,28 +37,37 @@ def status():
     return row
 
 
-def exercise(work):
-    def run(expected):
+def exercise(work, image):
+    def run():
         gwflow("run", TASK)
         gwflow("wait", TASK, "--interval", "1", "--timeout", "600")
-        assert (work / "results/summary/count.txt").read_text() == f"{expected}\n"
+        base = "results/redux/Case-01.redux"
+        for suffix in (".bam", ".bam.bai", ".duplicate_freq.tsv"):
+            assert (work / (base + suffix)).is_file(), suffix
+        # These checks belong to the synthetic fixture only.
+        count = container(work, image, "samtools", "view", "-c", base + ".bam", "chr21")
+        assert int(count) == 8, count
+        table = (work / (base + ".duplicate_freq.tsv")).read_text().splitlines()
+        assert "2\t2" in table, table
         row = status()
         assert row["next_action"] == "reuse" and row["attempt_id"], row
         return row["attempt_id"]
 
-    first = run(2)
+    first = run()
     gwflow("clean", TASK, "--delete")
     assert status()["next_action"] == "reuse"
-    assert run(2) == first
-    (work / "profile.toml").write_text("[count]\nminimum_length = 2\n")
+    assert run() == first
+    profile = work / "profile.toml"
+    profile.write_text(profile.read_text().replace("cores = 1", "cores = 2"))
     assert status()["next_action"] == "run"
-    second = run(1)
+    second = run()
     assert first != second
     return {"initial_attempt": first, "changed_attempt": second}
 
 
 def setup(work, image):
-    for name in ("workflow.py", "profile.toml", "lines.txt"):
+    container(work, image, "python", "-Ic", (ROOT / "example/prepare.py").read_text())
+    for name in ("workflow.py", "profile.toml"):
         shutil.copy(ROOT / "example" / name, work)
     package = files("gwflow_hmftools_redux")
     assert Path(package).resolve().is_relative_to(Path(sys.prefix).resolve())
@@ -63,6 +79,7 @@ def setup(work, image):
     return {
         "gwflow": version("gwflow"),
         "package": version("gwflow-hmftools-redux"),
+        "genomics": version("gwflow-genomics"),
         "sif_sha256": sha,
         "image_registry_ref": manifest.get("runtime", {}).get("registry_ref"),
     }
@@ -105,7 +122,7 @@ def main():
                 if worker.poll() is not None or time.monotonic() > deadline:
                     raise RuntimeError(f"Local worker startup failed. See {work / 'workers.log'}")
                 time.sleep(0.1)
-            evidence.update(exercise(work))
+            evidence.update(exercise(work, image))
             if evidence["image_registry_ref"]:
                 cached, = cache.glob("*.sif")
                 with cached.open("rb") as stream:
