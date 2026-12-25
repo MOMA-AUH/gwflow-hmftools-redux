@@ -8,7 +8,7 @@ without MSI analysis or plots.
 ## Install for a workflow
 
 Use the Conda command in the release notes once published. This package
-requires Python 3.12, gwflow 1.1.0 or later in the 1.x series, and exactly
+requires Python 3.12, gwflow 1.2.1 or later in the 1.x series, and exactly
 `gwflow-genomics=0.1.0=py_0`. It re-exports the shared `CramSample` class.
 
 Release builds select a digest-pinned Apptainer image. Set `GWFLOW_IMAGE_CACHE`
@@ -108,7 +108,7 @@ conda index "$GWFLOW_LOCAL_CHANNEL"
 python scripts/runtime_image.py ci "$scratch/image"
 bash scripts/build-package.sh "$scratch/package"
 bash scripts/validate-package.sh "$scratch"/package/*.conda \
-  "$scratch/image/runtime.sif" "$scratch/test" 1.1.0
+  "$scratch/image/runtime.sif" "$scratch/test" 1.2.1
 ```
 
 The test generates a synthetic CRAM from [three read pairs](example/prepare.py),
