@@ -28,6 +28,7 @@ test:
     - gwflow_hmftools_redux
   commands:
     - python -c "from gwflow_hmftools_redux import CramSample, ReduxReference, redux"
+    - python -c "from inspect import signature; from gwflow_hmftools_redux import redux; assert set(['msi_jitter_sites']) <= signature(redux).parameters.keys()"
     - python -c "import json; from importlib.resources import files; json.loads(files('gwflow_hmftools_redux').joinpath('image-manifest.json').read_text())"
 
 about:

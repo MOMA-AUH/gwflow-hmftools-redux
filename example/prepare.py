@@ -14,6 +14,11 @@ def main():
     Path("indexes").mkdir()
     sequence = "".join(random.Random(7).choices("ACGT", k=5000))
     Path("data/genome.fa").write_text(f">chr21\n{sequence}\n")
+    import re
+    with Path("data/sites.tsv").open("w") as stream:
+        print("chromosome", "start", "end", "unit", sep="\t", file=stream)
+        for match in re.finditer(r"([ACGT])\1{3,}", sequence):
+            print("chr21", match.start()+1, match.end(), match[1], sep="\t", file=stream)
     samtools("faidx", "data/genome.fa")
     samtools("dict", "-o", "indexes/genome.dict", "data/genome.fa")
     with Path("data/reads.sam").open("w") as out:

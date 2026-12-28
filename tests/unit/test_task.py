@@ -30,6 +30,15 @@ def mapping():
 
 
 class ReduxTests(unittest.TestCase):
+    def test_calibration(self):
+        task = redux(sample=CramSample("Case", "reads", "index"), reference=REF, resources=BUDGET,
+                     image="/test.sif", msi_jitter_sites="panel.tsv.gz")
+        target = task.targets["process"]
+        self.assertIn("-ref_genome_msi_file sites.tsv.gz", target.spec)
+        self.assertNotIn("-bqr_disable", target.spec)
+        self.assertEqual(target.stage_as["sites.tsv.gz"], "panel.tsv.gz")
+        self.assertTrue({"ms_table", "bqr", "jitter_params"} <= set(task.retained))
+
     def test_explicit_inputs_and_retained_paths(self):
         self.assertIs(CramSample, gwflow_genomics.CramSample)
         task = build()

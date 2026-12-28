@@ -1,9 +1,11 @@
 # gwflow-hmftools-redux
 
+Pass GRCh38 microsatellite sites as msi_jitter_sites to enable base quality recalibration and retain bqr, jitter_params, and ms_table alongside the alignment.
+
 Run [HMFtools REDUX 2.0.7](https://github.com/hartwigmedical/hmftools/releases/tag/redux-v2.0.7)
 on one indexed Illumina CRAM. The Task marks duplicates, generates consensus
-reads, disables base quality recalibration, and skips unmapping. It runs
-without MSI analysis or plots.
+reads, and skips unmapping. Omit the microsatellite sites file to disable
+calibration. Pass an HMF sites TSV or TSV.gz for calibrated calls.
 
 ## Install for a workflow
 
@@ -78,7 +80,7 @@ output filenames against a 255-byte limit during Workflow construction.
 | `analysis.outputs["bai"]` | `Case-01.redux.bam.bai` |
 | `analysis.outputs["duplicate_frequency"]` | `Case-01.redux.duplicate_freq.tsv` |
 
-Completion requires a successful command and all three regular files.
+Completion requires a successful command and all declared files.
 Only the synthetic integration test checks the output contents.
 
 ## Test a checkout

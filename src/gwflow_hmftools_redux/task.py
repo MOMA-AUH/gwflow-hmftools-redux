@@ -25,7 +25,7 @@ def _image(path):
     return manifest["runtime"]["registry_ref"]
 
 
-def _command(name, cores, heap_mib):
+def _command(name, cores, heap_mib, sites):
     run = ["micromamba", "run", "-p", _PREFIX]
     # Track the checks alongside the tool arguments so changes invalidate reuse.
     checks = files(__package__).joinpath("preflight.py").read_text()
@@ -35,7 +35,8 @@ def _command(name, cores, heap_mib):
         "-sample", name, "-input_bam", "input.cram",
         "-ref_genome", "reference.fa", "-ref_genome_version", "38",
         "-bamtool", f"{_PREFIX}/bin/samtools", "-sequencing_type", "ILLUMINA",
-        "-form_consensus", "-bqr_disable", "-skip_unmapping",
+        "-form_consensus",
+        *(["-ref_genome_msi_file", sites] if sites else ["-bqr_disable"]), "-skip_unmapping",
         "-threads", str(cores), "-output_dir", "./",
     ])
     return f"{preflight} && {process}"
@@ -43,7 +44,7 @@ def _command(name, cores, heap_mib):
 
 @task_template
 def redux(*, sample: CramSample, reference: ReduxReference, resources: Mapping,
-          image: str | Path | None = None) -> Task:
+          msi_jitter_sites: str | Path | None = None, image: str | Path | None = None) -> Task:
     """Mark duplicates and generate consensus reads for one Illumina CRAM."""
     if not isinstance(sample, CramSample) or not isinstance(reference, ReduxReference):
         raise TypeError("Expected a CramSample and a ReduxReference")
@@ -54,6 +55,13 @@ def redux(*, sample: CramSample, reference: ReduxReference, resources: Mapping,
         "bai": f"{name}.redux.bam.bai",
         "duplicate_frequency": f"{name}.redux.duplicate_freq.tsv",
     }
+    sites = None
+    if msi_jitter_sites is not None:
+        if not isinstance(msi_jitter_sites, (str, Path)) or not Path(msi_jitter_sites).name:
+            raise ValueError("msi_jitter_sites requires a file path")
+        sites = "sites.tsv.gz" if str(msi_jitter_sites).endswith(".gz") else "sites.tsv"
+        outputs.update(bqr=f"{name}.redux.bqr.tsv", jitter_params=f"{name}.redux.jitter_params.tsv",
+                       ms_table=f"{name}.redux.ms_table.tsv.gz")
     for key, filename in outputs.items():
         if len(filename.encode()) > 255:
             raise ValueError(f"{key} filename exceeds 255 bytes: {filename!r}")
@@ -64,10 +72,12 @@ def redux(*, sample: CramSample, reference: ReduxReference, resources: Mapping,
         "reference.fa.fai": reference.fai,
         "reference.dict": reference.sequence_dict,
     }
+    if sites:
+        staged[sites] = msi_jitter_sites
     task = Task(inputs=list(staged.values()))
     target = task.target("process", inputs=task.inputs, stage_as=staged,
                          outputs=list(outputs.values()), image=_image(image), **options)
-    target << _command(name, options["cores"], heap_mib)
+    target << _command(name, options["cores"], heap_mib, sites)
     for key, filename in outputs.items():
         task.retain(key, source=target.output(filename), path=filename)
     return task

@@ -15,7 +15,7 @@ reference = ReduxReference(
     genome_version=38,
 )
 analysis = gwf.task(
-    redux(sample=sample, reference=reference, resources=profile["resources"],
+    redux(sample=sample, msi_jitter_sites="data/sites.tsv", reference=reference, resources=profile["resources"],
           image=os.environ.get("WORKFLOW_SIF")),
     key="example",
     result_dir="redux",

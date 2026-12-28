@@ -42,7 +42,7 @@ def exercise(work, image):
         gwflow("run", TASK)
         gwflow("wait", TASK, "--interval", "1", "--timeout", "600")
         base = "results/redux/Case-01.redux"
-        for suffix in (".bam", ".bam.bai", ".duplicate_freq.tsv"):
+        for suffix in (".bam", ".bam.bai", ".duplicate_freq.tsv", ".bqr.tsv", ".jitter_params.tsv", ".ms_table.tsv.gz"):
             assert (work / (base + suffix)).is_file(), suffix
         # These checks belong to the synthetic fixture only.
         count = container(work, image, "samtools", "view", "-c", base + ".bam", "chr21")
